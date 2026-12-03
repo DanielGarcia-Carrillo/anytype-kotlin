@@ -298,7 +298,41 @@ class EditorSlashWidgetCutFilterTest : EditorPresentationTestSetup() {
     }
 
     @Test
-    fun `should cut slash and filter when slash widget is dismissed with back button`() = runTest {
+    fun `should remove toolbar slash when slash widget is dismissed with back button`() = runTest {
+        `back button dismisses slash widget`(
+            isToolbarSlash = true,
+            command = "/",
+            expected = "FooBar"
+        )
+    }
+
+    @Test
+    fun `should remove only toolbar slash and keep typed filter when slash widget is dismissed`() = runTest {
+        `back button dismisses slash widget`(
+            isToolbarSlash = true,
+            command = "/su",
+            expected = "FoosuBar"
+        )
+    }
+
+    @Test
+    fun `should keep typed slash when slash widget is dismissed with back button`() = runTest {
+        `back button dismisses slash widget`(
+            isToolbarSlash = false,
+            command = "/su",
+            expected = null
+        )
+    }
+
+    /**
+     * Opens the slash widget on "Foo|Bar", types [command], and presses back.
+     * [expected] is the text saved afterwards, or null when no text must be saved.
+     */
+    private fun TestScope.`back button dismisses slash widget`(
+        isToolbarSlash: Boolean,
+        command: String,
+        expected: String?
+    ) {
 
         val header = MockTypicalDocumentFactory.header
         val title = MockTypicalDocumentFactory.title
@@ -330,7 +364,14 @@ class EditorSlashWidgetCutFilterTest : EditorPresentationTestSetup() {
         vm.onStart(id = root, space = defaultSpace)
         advanceUntilIdle()
 
-        typeSlashCommand(vm = vm, blockId = block.id, command = "/su", before = "Foo", after = "Bar")
+        typeSlashCommand(
+            vm = vm,
+            blockId = block.id,
+            command = command,
+            before = "Foo",
+            after = "Bar",
+            fromToolbar = isToolbarSlash
+        )
 
         assertTrue(vm.controlPanelViewState.value!!.slashWidget.isVisible)
 
@@ -343,100 +384,48 @@ class EditorSlashWidgetCutFilterTest : EditorPresentationTestSetup() {
         assertTrue(isAbsorbed)
         assertFalse(vm.controlPanelViewState.value!!.slashWidget.isVisible)
 
-        val params = UpdateText.Params(
-            context = root,
-            target = block.id,
-            text = "FooBar",
-            marks = emptyList()
-        )
-
-        verifyBlocking(updateText, times(1)) { invoke(params) }
-    }
-
-    @Test
-    fun `should keep text when slash widget was closed by typing before back button`() = runTest {
-
-        val header = MockTypicalDocumentFactory.header
-        val title = MockTypicalDocumentFactory.title
-
-        val block = Block(
-            id = MockDataFactory.randomUuid(),
-            fields = Block.Fields.empty(),
-            children = emptyList(),
-            content = Block.Content.Text(
-                text = "FooBar",
-                marks = emptyList(),
-                style = Block.Content.Text.Style.P
+        if (expected != null) {
+            val params = UpdateText.Params(
+                context = root,
+                target = block.id,
+                text = expected,
+                marks = emptyList()
             )
-        )
-
-        val page = Block(
-            id = root,
-            fields = Block.Fields(emptyMap()),
-            content = Block.Content.Smart,
-            children = listOf(header.id, block.id)
-        )
-
-        stubInterceptEvents()
-        stubUpdateText()
-        stubSearchObjects()
-        stubOpenDocument(document = listOf(page, header, title, block))
-        val vm = buildViewModel()
-
-        vm.onStart(id = root, space = defaultSpace)
-        advanceUntilIdle()
-
-        typeSlashCommand(vm = vm, blockId = block.id, command = "/", before = "Foo", after = "Bar")
-
-        // The user deletes the slash and types other text, which closes the widget.
-        vm.onSlashTextWatcherEvent(SlashEvent.Stop)
-        advanceUntilIdle()
-        vm.onTextBlockTextChanged(
-            view = BlockView.Text.Paragraph(
-                id = block.id,
-                text = "FooxBar",
-                marks = emptyList(),
-                isFocused = true,
-                mode = BlockView.Mode.EDIT,
-                isSelected = false,
-                cursor = null
-            )
-        )
-        advanceUntilIdle()
-
-        assertFalse(vm.controlPanelViewState.value!!.slashWidget.isVisible)
-
-        //TESTING
-
-        vm.onBackPressedCallback()
-
-        advanceUntilIdle()
-
-        val params = UpdateText.Params(
-            context = root,
-            target = block.id,
-            text = "FooBar",
-            marks = emptyList()
-        )
-
-        verifyBlocking(updateText, never()) { invoke(params) }
+            verifyBlocking(updateText, times(1)) { invoke(params) }
+        } else {
+            listOf("FooBar", "FoosuBar").forEach { text ->
+                val params = UpdateText.Params(
+                    context = root,
+                    target = block.id,
+                    text = text,
+                    marks = emptyList()
+                )
+                verifyBlocking(updateText, never()) { invoke(params) }
+            }
+        }
     }
 
     /**
      * Types [command] (starting with a slash) between [before] and [after], the way
-     * the slash text watcher reports it.
+     * the slash text watcher reports it. With [fromToolbar], the slash comes from the
+     * toolbar button.
      */
     private fun TestScope.typeSlashCommand(
         vm: EditorViewModel,
         blockId: String,
         command: String,
         before: String,
-        after: String
+        after: String,
+        fromToolbar: Boolean
     ) {
         vm.onSelectionChanged(id = blockId, selection = IntRange(before.length, before.length))
         advanceUntilIdle()
         vm.onBlockFocusChanged(id = blockId, hasFocus = true)
         advanceUntilIdle()
+        if (fromToolbar) {
+            vm.onStartSlashWidgetClicked()
+            advanceUntilIdle()
+        }
         vm.onSlashTextWatcherEvent(
             event = SlashEvent.Start(cursorCoordinate = 820, slashStart = before.length)
         )

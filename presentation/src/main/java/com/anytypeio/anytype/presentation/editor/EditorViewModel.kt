@@ -6495,6 +6495,7 @@ class EditorViewModel(
 
     //region SLASH WIDGET
     fun onStartSlashWidgetClicked() {
+        isToolbarSlashPending = true
         dispatch(Command.AddSlashWidgetTriggerToFocusedBlock)
         viewModelScope.sendAnalyticsScreenSlashMenuEvent(
             analytics = analytics,
@@ -6514,40 +6515,53 @@ class EditorViewModel(
     }
 
     /**
-     * The user backed out of the slash menu without choosing an item. The slash
-     * and the filter typed after it were a command, not content, so they are
-     * removed, the same way a chosen item removes them.
+     * The user backed out of the slash menu without choosing an item. A slash that
+     * the toolbar button inserted is removed, since the user did not type it. A slash
+     * the user typed, and any text typed after either slash, is kept.
      */
     private fun onSlashWidgetDismissed() {
-        Timber.d("onSlashWidgetDismissed, slashStartIndex:[$slashStartIndex], slashFilter:[$slashFilter]")
+        Timber.d("onSlashWidgetDismissed, slashStartIndex:[$slashStartIndex], isToolbarSlash:[$isToolbarSlash]")
         controlPanelInteractor.onEvent(ControlPanelMachine.Event.Slash.OnStop)
-        if (deferUntilBlockIdentitySettled { proceedWithRemovingSlashCommand() }) return
-        proceedWithRemovingSlashCommand()
+        if (!isToolbarSlash) {
+            resetSlashState()
+            return
+        }
+        if (deferUntilBlockIdentitySettled { proceedWithRemovingToolbarSlash() }) return
+        proceedWithRemovingToolbarSlash()
     }
 
-    private fun proceedWithRemovingSlashCommand() {
+    private fun proceedWithRemovingToolbarSlash() {
         val focus = orchestrator.stores.focus.current()
         val target = (focus.target as? Editor.Focus.Target.Block)?.id
         val view = views.firstOrNull { it.id == target }
-        val command = slashFilter
-        val isCommandInText = view is BlockView.Text
-                && command.firstOrNull() == SLASH_CHAR
-                && view.text.regionMatches(
-                    thisOffset = slashStartIndex,
-                    other = command,
-                    otherOffset = 0,
-                    length = command.length
-                )
-        if (target != null && isCommandInText) {
-            cutSlashFilter(targetId = target)
-            viewModelScope.launch { renderCommand.send(Unit) }
+        if (target != null && view is BlockView.Text && view.text.getOrNull(slashStartIndex) == SLASH_CHAR) {
+            // Only the slash goes: text the user typed after it stays, with the cursor after it.
+            val new = view.cutPartOfText(from = slashStartIndex, partLength = 1)
+            val cursor = (slashStartIndex + slashFilter.length - 1).coerceIn(slashStartIndex, new.text.length)
+            new.cursor = cursor
+            setPendingCursorToPosition(targetId = target, position = cursor)
+            val update = views.update(new)
+            viewModelScope.launch {
+                orchestrator.stores.views.update(update)
+                renderCommand.send(Unit)
+            }
+            cutSlashFilterFromBlocksAndSendUpdate(
+                targetId = target,
+                text = new.text,
+                marks = new.marks.map { it.mark() }
+            )
         } else {
-            Timber.w("Slash command not found in the focused block, text is kept")
+            Timber.w("Toolbar slash not found in the focused block, text is kept")
         }
+        resetSlashState()
+    }
+
+    private fun resetSlashState() {
         slashStartIndex = 0
         slashFilter = ""
         slashViewType = 0
         filterSearchEmptyCount = 0
+        isToolbarSlash = false
     }
 
     fun onSlashTextWatcherEvent(event: SlashEvent) {
@@ -6560,6 +6574,9 @@ class EditorViewModel(
                 )
                 slashStartIndex = event.slashStart
                 filterSearchEmptyCount = 0
+                // The toolbar button inserts the slash, and the text watcher reports it here.
+                isToolbarSlash = isToolbarSlashPending
+                isToolbarSlashPending = false
                 val panelEvent = ControlPanelMachine.Event.Slash.OnStart(
                     cursorCoordinate = event.cursorCoordinate,
                     slashFrom = event.slashStart
@@ -6597,10 +6614,7 @@ class EditorViewModel(
                         )
                         incFilterSearchEmptyCount(widgetState)
                         val panelEvent = if (filterSearchEmptyCount == SLASH_EMPTY_SEARCH_MAX) {
-                            filterSearchEmptyCount = 0
-                            slashStartIndex = 0
-                            slashFilter = ""
-                            slashViewType = 0
+                            resetSlashState()
                             ControlPanelMachine.Event.Slash.OnStop
                         } else {
                             ControlPanelMachine.Event.Slash.OnFilterChange(widgetState)
@@ -6610,10 +6624,7 @@ class EditorViewModel(
                 }
             }
             SlashEvent.Stop -> {
-                slashStartIndex = 0
-                slashFilter = ""
-                slashViewType = 0
-                filterSearchEmptyCount = 0
+                resetSlashState()
                 val panelEvent = ControlPanelMachine.Event.Slash.OnStop
                 controlPanelInteractor.onEvent(panelEvent)
             }
@@ -7249,6 +7260,13 @@ class EditorViewModel(
     private var slashStartIndex = 0
     private var slashFilter = ""
     private var slashViewType = 0
+
+    /**
+     * True when the slash of the open slash menu was inserted by the toolbar button,
+     * not typed by the user.
+     */
+    private var isToolbarSlash = false
+    private var isToolbarSlashPending = false
 
     private fun incFilterSearchEmptyCount(widgetState: SlashWidgetState.UpdateItems) {
         if (SlashExtensions.isSlashWidgetEmpty(widgetState)) {
