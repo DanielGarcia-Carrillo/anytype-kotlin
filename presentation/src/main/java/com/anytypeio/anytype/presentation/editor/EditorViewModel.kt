@@ -182,6 +182,7 @@ import com.anytypeio.anytype.presentation.editor.editor.slash.SlashWidgetState
 import com.anytypeio.anytype.presentation.editor.editor.slash.convertToMarkType
 import com.anytypeio.anytype.presentation.editor.editor.slash.convertToUiBlock
 import com.anytypeio.anytype.presentation.editor.editor.slash.toSlashItemView
+import com.anytypeio.anytype.presentation.editor.editor.styling.StyleToolbarState
 import com.anytypeio.anytype.presentation.editor.editor.styling.StylingEvent
 import com.anytypeio.anytype.presentation.editor.editor.styling.getIds
 import com.anytypeio.anytype.presentation.editor.editor.styling.getStyleBackgroundToolbarState
@@ -1235,7 +1236,10 @@ class EditorViewModel(
         val selected = blocks.filter { ids.contains(it.id) }
         val isAllSelectedText = selected.isAllTextBlocks()
         if (isAllSelectedText) {
-            val state = selected.map { it.content.asText() }.getStyleTextToolbarState()
+            val state = selected
+                .map { it.content.asText() }
+                .getStyleTextToolbarState()
+                .withIndentation(ids)
             controlPanelInteractor.onEvent(
                 ControlPanelMachine.Event.StylingToolbar.OnUpdateTextToolbar(state)
             )
@@ -3321,7 +3325,9 @@ class EditorViewModel(
                             )
                         }
                         else -> {
-                            val styleState = content.getStyleTextToolbarState()
+                            val styleState = content
+                                .getStyleTextToolbarState()
+                                .withIndentation(listOf(targetId))
                             controlPanelInteractor.onEvent(
                                 ControlPanelMachine.Event.StylingToolbar.OnUpdateTextToolbar(
                                     styleState
@@ -3346,7 +3352,10 @@ class EditorViewModel(
         val isAllTextAndNoneCodeBlocks = selected.isAllTextAndNoneCodeBlocks()
         mode = EditorMode.Styling.Multi(currentSelection())
         if (isAllTextAndNoneCodeBlocks) {
-            val styleState = selected.map { it.content.asText() }.getStyleTextToolbarState()
+            val styleState = selected
+                .map { it.content.asText() }
+                .getStyleTextToolbarState()
+                .withIndentation(currentSelection().toList())
             controlPanelInteractor.onEvent(
                 ControlPanelMachine.Event.StylingToolbar.OnUpdateTextToolbar(styleState)
             )
@@ -3548,6 +3557,34 @@ class EditorViewModel(
             ids = ids,
             navigatedFromCellsMenu = false,
             navigateFromStylingTextToolbar = true
+        )
+    }
+
+    /**
+     * The indent and outdent buttons of the style toolbar. They move the styled blocks
+     * as Tab and Shift+Tab move a focused block.
+     */
+    fun onStyleToolbarIndentClicked(isOutdent: Boolean) {
+        Timber.d("onStyleToolbarIndentClicked, isOutdent:[$isOutdent]")
+        val ids = mode.getIds()
+        if (ids.isNullOrEmpty()) return
+        if (orchestrator.stores.objectRestrictions.current().contains(ObjectRestriction.BLOCKS)) {
+            sendToast(NOT_ALLOWED_FOR_OBJECT)
+            return
+        }
+        if (isIndentMovePending()) return
+        val targets = topLevelSiblingsOrNull(ids) ?: return
+        val (moveTarget, position) = indentMoveOrNull(targets, isOutdent) ?: return
+        proceedWithIndentMove(targets, moveTarget, position)
+    }
+
+    private fun StyleToolbarState.Text.withIndentation(ids: List<Id>): StyleToolbarState.Text {
+        val isRestricted = orchestrator.stores.objectRestrictions.current()
+            .contains(ObjectRestriction.BLOCKS)
+        val targets = if (isRestricted) null else topLevelSiblingsOrNull(ids)
+        return copy(
+            canIndent = targets != null && indentMoveOrNull(targets, isOutdent = false) != null,
+            canOutdent = targets != null && indentMoveOrNull(targets, isOutdent = true) != null
         )
     }
 
@@ -7477,12 +7514,12 @@ class EditorViewModel(
     }
 
     /**
-     * The Tab move that the middleware has not applied to [blocks] yet.
-     * The next Tab waits for it: until then, [blocks] shows the old structure.
+     * The indent move (Tab, or a style toolbar button) that the middleware has not applied
+     * to [blocks] yet.
      */
-    private var pendingTabMove: PendingTabMove? = null
+    private var pendingIndentMove: PendingIndentMove? = null
 
-    private class PendingTabMove(val block: Id, val from: Id)
+    private class PendingIndentMove(val block: Id, val from: Id)
 
     /**
      * Tab moves the block into its previous sibling, as the last child.
@@ -7512,29 +7549,9 @@ class EditorViewModel(
         }
         val id = forkRedirectOrNull(target) ?: target
 
-        pendingTabMove?.let { pending ->
-            if (blocks.find { it.children.contains(pending.block) }?.id == pending.from) {
-                Timber.d("Tab is ignored: the previous move is not applied yet")
-                return
-            }
-            pendingTabMove = null
-        }
+        if (isIndentMovePending()) return
 
-        val block = blocks.find { it.id == id } ?: return
-        if (!block.isIndentable()) return
-        val parent = blocks.find { it.children.contains(id) } ?: return
-
-        val (moveTarget, position) = if (isShift) {
-            // A child of the page root or of a layout block has no parent to leave.
-            if (!parent.canHaveChildren()) return
-            parent to Position.BOTTOM
-        } else {
-            val index = parent.children.indexOf(id)
-            if (index <= 0) return
-            val previous = blocks.find { it.id == parent.children[index.dec()] } ?: return
-            if (!previous.canHaveChildren()) return
-            previous to Position.INNER
-        }
+        val (moveTarget, position) = indentMoveOrNull(listOf(id), isShift) ?: return
 
         flushTextBeforeStructureChange(id, text, marks)
 
@@ -7549,8 +7566,82 @@ class EditorViewModel(
             )
         }
 
-        val pending = PendingTabMove(block = id, from = parent.id)
-        pendingTabMove = pending
+        proceedWithIndentMove(listOf(id), moveTarget, position)
+    }
+
+    /**
+     * True while the middleware has not applied the previous indent move.
+     * The next move waits for it: until then, [blocks] shows the old structure.
+     */
+    private fun isIndentMovePending(): Boolean {
+        val pending = pendingIndentMove ?: return false
+        if (blocks.find { it.children.contains(pending.block) }?.id == pending.from) {
+            Timber.d("Indent is ignored: the previous move is not applied yet")
+            return true
+        }
+        pendingIndentMove = null
+        return false
+    }
+
+    /**
+     * Where indent or outdent moves [targets], or null when the structure does not permit it.
+     * [targets] are siblings in document order. Indent moves them into the sibling above the
+     * first of them, as the last children. Outdent moves them out of their parent, directly
+     * below the parent. The desktop client uses the same rules.
+     */
+    private fun indentMoveOrNull(
+        targets: List<Id>,
+        isOutdent: Boolean
+    ): Pair<Block, Position>? {
+        val first = targets.firstOrNull() ?: return null
+        val parent = blocks.find { it.children.contains(first) } ?: return null
+        if (!parent.children.containsAll(targets)) return null
+        val isAllIndentable = targets.all { id ->
+            blocks.find { it.id == id }?.isIndentable() == true
+        }
+        if (!isAllIndentable) return null
+        return if (isOutdent) {
+            // A child of the page root or of a layout block has no parent to leave.
+            if (parent.canHaveChildren()) parent to Position.BOTTOM else null
+        } else {
+            val index = parent.children.indexOf(first)
+            if (index <= 0) return null
+            val previous = blocks.find { it.id == parent.children[index.dec()] } ?: return null
+            if (previous.canHaveChildren()) previous to Position.INNER else null
+        }
+    }
+
+    /**
+     * The selected blocks without the blocks nested in another selected block, in document
+     * order. Null when they do not share one parent: indent moves only siblings.
+     */
+    private fun topLevelSiblingsOrNull(ids: List<Id>): List<Id>? {
+        val selected = ids.toSet()
+        val parents = blocks
+            .flatMap { parent -> parent.children.map { child -> child to parent.id } }
+            .toMap()
+        val top = selected.filter { id ->
+            var ancestor = parents[id]
+            while (ancestor != null) {
+                if (ancestor in selected) return@filter false
+                ancestor = parents[ancestor]
+            }
+            true
+        }
+        val parent = top.map { parents[it] }.distinct().singleOrNull() ?: return null
+        val siblings = blocks.find { it.id == parent }?.children ?: return null
+        return top.sortedBy { siblings.indexOf(it) }
+    }
+
+    private fun proceedWithIndentMove(
+        targets: List<Id>,
+        moveTarget: Block,
+        position: Position
+    ) {
+        val first = targets.first()
+        val from = blocks.find { it.children.contains(first) }?.id ?: return
+        val pending = PendingIndentMove(block = first, from = from)
+        pendingIndentMove = pending
 
         viewModelScope.launch {
             orchestrator.proxies.intents.send(
@@ -7558,7 +7649,7 @@ class EditorViewModel(
                     context = context,
                     target = moveTarget.id,
                     targetContext = context,
-                    blocks = listOf(id),
+                    blocks = targets,
                     position = position,
                     onSuccess = {
                         // Open a closed toggle, so that the moved block stays visible.
@@ -7569,7 +7660,7 @@ class EditorViewModel(
                         }
                     },
                     onFailure = {
-                        if (pendingTabMove === pending) pendingTabMove = null
+                        if (pendingIndentMove === pending) pendingIndentMove = null
                     }
                 )
             )
