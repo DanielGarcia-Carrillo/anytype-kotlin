@@ -6259,7 +6259,7 @@ class EditorViewModel(
                 return true
             }
             if (isSlashWidgetVisible) {
-                controlPanelInteractor.onEvent(ControlPanelMachine.Event.Slash.OnStop)
+                onSlashWidgetDismissed()
                 return true
             }
             if (isTypesWidgetVisible) {
@@ -6511,6 +6511,43 @@ class EditorViewModel(
         } else {
             controlPanelInteractor.onEvent(ControlPanelMachine.Event.Slash.OnStop)
         }
+    }
+
+    /**
+     * The user backed out of the slash menu without choosing an item. The slash
+     * and the filter typed after it were a command, not content, so they are
+     * removed, the same way a chosen item removes them.
+     */
+    private fun onSlashWidgetDismissed() {
+        Timber.d("onSlashWidgetDismissed, slashStartIndex:[$slashStartIndex], slashFilter:[$slashFilter]")
+        controlPanelInteractor.onEvent(ControlPanelMachine.Event.Slash.OnStop)
+        if (deferUntilBlockIdentitySettled { proceedWithRemovingSlashCommand() }) return
+        proceedWithRemovingSlashCommand()
+    }
+
+    private fun proceedWithRemovingSlashCommand() {
+        val focus = orchestrator.stores.focus.current()
+        val target = (focus.target as? Editor.Focus.Target.Block)?.id
+        val view = views.firstOrNull { it.id == target }
+        val command = slashFilter
+        val isCommandInText = view is BlockView.Text
+                && command.firstOrNull() == SLASH_CHAR
+                && view.text.regionMatches(
+                    thisOffset = slashStartIndex,
+                    other = command,
+                    otherOffset = 0,
+                    length = command.length
+                )
+        if (target != null && isCommandInText) {
+            cutSlashFilter(targetId = target)
+            viewModelScope.launch { renderCommand.send(Unit) }
+        } else {
+            Timber.w("Slash command not found in the focused block, text is kept")
+        }
+        slashStartIndex = 0
+        slashFilter = ""
+        slashViewType = 0
+        filterSearchEmptyCount = 0
     }
 
     fun onSlashTextWatcherEvent(event: SlashEvent) {
