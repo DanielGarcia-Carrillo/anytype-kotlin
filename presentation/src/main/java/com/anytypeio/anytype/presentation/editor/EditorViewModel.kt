@@ -1317,7 +1317,12 @@ class EditorViewModel(
             .changes
             .stream()
             .filterNotNull()
-            .onEach { update -> orchestrator.textInteractor.consume(update, context) }
+            .onEach { update ->
+                val converted = orchestrator.textInteractor.consume(update, context)
+                // A markdown shortcut converts the block instead of saving the
+                // reported text, so that text never reaches the document.
+                if (converted && update === unappliedTextChange) unappliedTextChange = null
+            }
             .launchIn(viewModelScope)
 
         orchestrator
@@ -1846,7 +1851,8 @@ class EditorViewModel(
         val update = TextUpdate.Pattern(
             target = view.id,
             text = view.text,
-            markup = view.marks.map { it.mark() }
+            markup = view.marks.map { it.mark() },
+            cursor = view.cursor
         )
 
         val store = orchestrator.stores.views
