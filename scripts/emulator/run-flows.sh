@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the debug app on the running emulator, runs Maestro flows, and collects
+# Installs the debug app on the running emulator (-t: an ABI-injected build is marked test-only), runs Maestro flows, and collects
 # screenshots, a UI dump, logcat and a JUnit report into $OUT for the workflow to upload.
 # Usage: scripts/emulator/run-flows.sh <apk> <flow file or folder> [more flows...]
 set -uo pipefail
@@ -7,7 +7,7 @@ apk=$1; shift
 OUT=${OUT:-emulator-out}
 mkdir -p "$OUT"
 
-adb install -r "$apk" || { echo "::error::Install failed"; exit 1; }
+adb install -r -t "$apk" || { echo "::error::Install failed"; exit 1; }
 adb logcat -c || true
 
 status=0
