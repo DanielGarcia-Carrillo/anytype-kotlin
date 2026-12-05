@@ -13,7 +13,7 @@ name: Onboarding creates a new account
 - tapOn: "I am new here"
 # Key screen, then email, role and use case. Each screen can be skipped.
 - extendedWaitUntil:
-    visible: "This is your Key|I’ll save it later|Skip"
+    visible: "This is your Key|Get my Key|Show my Key|I’ll save it later|Skip|Ok"
     timeout: 180000
 - takeScreenshot: onboarding-02-key
 - repeat:
