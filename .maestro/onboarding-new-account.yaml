@@ -1,0 +1,33 @@
+# Creates a new throwaway account on a fresh install and stops on the home screen.
+# Other flows start with `- runFlow: onboarding-new-account.yaml` to get a signed-in app.
+# The account lives only on the emulator: no recovery phrase or secret is needed.
+appId: io.anytype.app.dev
+name: Onboarding creates a new account
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "I am new here"
+    timeout: 120000
+- takeScreenshot: onboarding-01-welcome
+- tapOn: "I am new here"
+# Key screen, then email, role and use case. Each screen can be skipped.
+- extendedWaitUntil:
+    visible: "This is your Key|I’ll save it later|Skip"
+    timeout: 180000
+- takeScreenshot: onboarding-02-key
+- repeat:
+    times: 6
+    commands:
+      - tapOn:
+          text: "I’ll save it later|Skip|Not now"
+          optional: true
+      - tapOn:
+          text: "Other"
+          optional: true
+      - tapOn:
+          text: "Continue"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 10000
+- takeScreenshot: onboarding-03-home
