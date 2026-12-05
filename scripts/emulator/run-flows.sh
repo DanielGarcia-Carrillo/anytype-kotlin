@@ -7,7 +7,7 @@ apk=$1; shift
 OUT=${OUT:-emulator-out}
 mkdir -p "$OUT"
 
-adb install -r "$apk"
+adb install -r "$apk" || { echo "::error::Install failed"; exit 1; }
 adb logcat -c || true
 
 status=0

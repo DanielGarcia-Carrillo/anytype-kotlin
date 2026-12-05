@@ -57,7 +57,13 @@ jobs:
 
       - name: Build the debug app for x86_64
         # The emulator only needs the x86_64 native libraries: the APK is a quarter of the size.
-        run: ./gradlew --no-daemon :app:assembleDebug -Pandroid.injected.build.abi=x86_64
+        # With an injected ABI, Gradle leaves the APK under build/intermediates, not build/outputs.
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug -Pandroid.injected.build.abi=x86_64
+          apk=$(find app/build -name '*.apk' -path '*debug*' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2)
+          [ -n "$apk" ] || { echo "::error::No debug APK found"; exit 1; }
+          ls -la "$apk"
+          echo "APK=$apk" >> "$GITHUB_ENV"
 
       - name: Install Maestro
         run: |
@@ -86,7 +92,7 @@ jobs:
           disk-size: 6G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash scripts/emulator/run-flows.sh app/build/outputs/apk/debug/app-debug.apk "$FLOWS"
+          script: bash scripts/emulator/run-flows.sh "$APK" "$FLOWS"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
