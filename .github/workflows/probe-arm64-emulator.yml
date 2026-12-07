@@ -1,0 +1,52 @@
+# Temporary probe: can GitHub's free arm64 runners run a hardware-accelerated arm64 Android emulator?
+name: Probe arm64 emulator
+on:
+  push:
+    branches: [dgc--probe-arm64-emulator]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Host
+        run: |
+          uname -a
+          ls -l /dev/kvm 2>&1 || true
+          sysctl kern.hv_support 2>/dev/null || true
+          sysctl -n machdep.cpu.brand_string 2>/dev/null || true
+          nproc 2>/dev/null || sysctl -n hw.ncpu
+      - name: SDK
+        run: |
+          if [ "$(uname)" = Darwin ]; then os=mac; else os=linux; fi
+          export ANDROID_HOME=$RUNNER_TEMP/sdk
+          mkdir -p $ANDROID_HOME/cmdline-tools
+          z=$(curl -fsSL https://dl.google.com/android/repository/repository2-3.xml | grep -o "commandlinetools-$os-[0-9]*_latest.zip" | sort -t- -k3 -n | tail -1)
+          curl -fsSL -o $RUNNER_TEMP/clt.zip https://dl.google.com/android/repository/$z
+          unzip -q $RUNNER_TEMP/clt.zip -d $ANDROID_HOME/cmdline-tools && mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install emulator platform-tools "system-images;android-34;google_apis;arm64-v8a" > $RUNNER_TEMP/sdk.log 2>&1 || { tail -20 $RUNNER_TEMP/sdk.log; exit 1; }
+          ls $ANDROID_HOME/emulator | head -5
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+      - name: Accel check
+        run: $ANDROID_HOME/emulator/emulator -accel-check || true
+      - name: Boot
+        run: |
+          echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n p -k "system-images;android-34;google_apis;arm64-v8a" -d pixel_6
+          start=$(date +%s)
+          $ANDROID_HOME/emulator/emulator -avd p -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > $RUNNER_TEMP/emu.log 2>&1 &
+          A=$ANDROID_HOME/platform-tools/adb
+          for i in $(seq 1 90); do
+            b=$($A shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$b" = 1 ] && break
+            kill -0 $! 2>/dev/null || break
+            sleep 10
+          done
+          echo "boot_completed=$b after $(( $(date +%s) - start ))s"
+          tail -25 $RUNNER_TEMP/emu.log
+          [ "$b" = 1 ]
