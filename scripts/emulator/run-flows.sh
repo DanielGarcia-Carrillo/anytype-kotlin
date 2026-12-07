@@ -35,7 +35,7 @@ adb shell "grep -n 'objectstore' -A3 /data/local/tmp/st.txt | head -200"
 echo "::endgroup::"
 echo "::group::PROBE files and avc"
 adb shell "ls -laZR /data/data/io.anytype.app.dev/files | head -80"
-grep -i 'avc' "$OUT/logcat.txt" | grep -i anytype | head -50
+grep -iE "avc.*anytype|SignalHandler" "$OUT/logcat.txt" | head -50
 echo "::endgroup::"
 echo "::group::App errors in logcat"
 grep -E ' E (AndroidRuntime|GoLog|Onboarding)|FATAL' "$OUT/logcat.txt" | tail -n 80 || true
