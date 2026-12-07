@@ -13,6 +13,11 @@ mkdir -p "$OUT"
 adb install -r -t "$apk" || { echo "::error::Install failed"; exit 1; }
 adb logcat -c || true
 
+# PROBE: trace file syscalls of the app process to find why objects.db can't open on x86_64.
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+adb shell 'which strace; getprop ro.build.type; getprop ro.product.cpu.abilist; uname -a'
+adb shell 'nohup sh -c "while ! pid=\$(pidof io.anytype.app.dev); do sleep 0.2; done; strace -f -tt -s 200 -o /data/local/tmp/st.txt -p \$pid" >/data/local/tmp/strace.log 2>&1 &'
+
 status=0
 maestro test --format junit --output "$OUT/report.xml" --test-output-dir "$OUT/maestro" "$@" || status=$?
 
@@ -22,6 +27,15 @@ adb logcat -d > "$OUT/logcat.txt" || true
 
 echo "::group::Text on the last screen"
 grep -o 'text="[^"]\+"' "$OUT/final-screen.xml" 2>/dev/null || true
+echo "::endgroup::"
+echo "::group::PROBE strace"
+adb shell cat /data/local/tmp/strace.log
+adb shell "grep -nE 'objectstore|objects.db|ENOSYS|EPERM|EACCES|EINVAL|SIGSYS|statx' /data/local/tmp/st.txt | grep -v 'EAGAIN' | head -300"
+adb shell "grep -n 'objectstore' -A3 /data/local/tmp/st.txt | head -200"
+echo "::endgroup::"
+echo "::group::PROBE files and avc"
+adb shell "ls -laZR /data/data/io.anytype.app.dev/files | head -80"
+grep -i 'avc' "$OUT/logcat.txt" | grep -i anytype | head -50
 echo "::endgroup::"
 echo "::group::App errors in logcat"
 grep -E ' E (AndroidRuntime|GoLog|Onboarding)|FATAL' "$OUT/logcat.txt" | tail -n 80 || true
