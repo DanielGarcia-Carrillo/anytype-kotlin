@@ -341,3 +341,18 @@ dependencies {
     debugImplementation libs.composeTooling
     implementation libs.composeToolingPreview
 }
+
+// Host test of the x86_64 SIGSYS emulation in src/main/cpp (see src/test/cpp/run.sh). It needs
+// an x86_64 Linux host, so it is skipped elsewhere (for example on Apple Silicon Macs).
+def sigsysEmulationTest = tasks.register('sigsysEmulationTest', Exec) {
+    group = 'verification'
+    description = 'Builds and runs the host test of the x86_64 SIGSYS emulation.'
+    def os = System.getProperty('os.name').toLowerCase()
+    def arch = System.getProperty('os.arch').toLowerCase()
+    onlyIf { os.contains('linux') && (arch == 'amd64' || arch == 'x86_64') }
+    inputs.dir('src/main/cpp')
+    inputs.dir('src/test/cpp')
+    outputs.upToDateWhen { false }
+    commandLine 'bash', 'src/test/cpp/run.sh'
+}
+tasks.matching { it.name == 'testDebugUnitTest' }.configureEach { dependsOn sigsysEmulationTest }

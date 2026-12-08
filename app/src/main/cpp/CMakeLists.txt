@@ -5,6 +5,7 @@ add_library(
     signal_handler
     SHARED
     signal_handler.c
+    sigsys_emulation.c
 )
 
 find_library(
