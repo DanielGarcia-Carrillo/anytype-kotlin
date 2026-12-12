@@ -4,7 +4,15 @@ import com.anytypeio.anytype.core_models.TextStyle
 
 sealed class StyleToolbarState {
 
-    data class Text(val textStyle: TextStyle?) : StyleToolbarState() {
+    /**
+     * @property [canIndent] the selected blocks can move into their previous sibling.
+     * @property [canOutdent] the selected blocks can move out of their parent.
+     */
+    data class Text(
+        val textStyle: TextStyle?,
+        val canIndent: Boolean = false,
+        val canOutdent: Boolean = false
+    ) : StyleToolbarState() {
         companion object {
             fun empty() = Text(null)
         }
