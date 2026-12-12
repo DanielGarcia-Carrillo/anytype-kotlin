@@ -12,6 +12,9 @@ mkdir -p "$OUT"
 # -t: an APK built with an injected ABI is marked test-only.
 adb install -r -t "$apk" || { echo "::error::Install failed"; exit 1; }
 adb logcat -c || true
+# Right after boot, system apps (Pixel Launcher, System UI) can stop responding on a
+# 2-core runner, and their "isn't responding" dialog covers the app under test.
+adb shell settings put global hide_error_dialogs 1 || true
 
 status=0
 maestro test --format junit --output "$OUT/report.xml" --test-output-dir "$OUT/maestro" "$@" || status=$?
