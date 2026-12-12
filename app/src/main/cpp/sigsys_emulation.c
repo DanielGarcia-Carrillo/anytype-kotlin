@@ -102,7 +102,8 @@ int sigsys_emulate(int nr, const greg_t *regs, long *result) {
             *result = utimes_at(a, b, c);
             return 1;
         case __NR_epoll_create:
-            *result = raw_syscall(__NR_epoll_create1, 0, 0, 0, 0, 0, 0);
+            // epoll_create ignores its size but still rejects one that is not positive.
+            *result = (int) a <= 0 ? -EINVAL : raw_syscall(__NR_epoll_create1, 0, 0, 0, 0, 0, 0);
             return 1;
         case __NR_epoll_wait:
             *result = raw_syscall(__NR_epoll_pwait, a, b, c, regs[REG_R10], 0, 0);

@@ -151,9 +151,14 @@ int main(void) {
     CHECK("pipe", r = sys(__NR_pipe, (long) fds, 0, 0, 0), r == 0 && fds[0] >= 0 && fds[1] >= 0);
     struct pollfd pfd = {.fd = fds[0], .events = POLLIN};
     CHECK("poll empty pipe", r = sys(__NR_poll, (long) &pfd, 1, 0, 0), r == 0);
-    if (write(fds[1], "x", 1) != 1) failures++;
+    if (fds[0] < 0 || write(fds[1], "x", 1) != 1) {
+        // The checks below wait on the pipe without a timeout.
+        printf("FAIL pipe setup: can't continue\n");
+        return 1;
+    }
     CHECK("poll readable pipe", r = sys(__NR_poll, (long) &pfd, 1, -1, 0), r == 1 && (pfd.revents & POLLIN));
-    CHECK("dup2", r = sys(__NR_dup2, fds[0], 100, 0, 0), r == 100 && close(100) == 0);
+    int target = dup(fds[1]); // a free descriptor below RLIMIT_NOFILE, for dup2 to replace
+    CHECK("dup2", r = sys(__NR_dup2, fds[0], target, 0, 0), r == target && close(target) == 0);
     CHECK("dup2 same fd", r = sys(__NR_dup2, fds[0], fds[0], 0, 0), r == fds[0]);
     CHECK("dup2 bad fd", r = sys(__NR_dup2, 999, 999, 0, 0), r == -EBADF);
     int ep = -1;
@@ -162,6 +167,7 @@ int main(void) {
     epoll_ctl(ep, EPOLL_CTL_ADD, fds[0], &ev);
     struct epoll_event out;
     CHECK("epoll_wait", r = sys(__NR_epoll_wait, ep, (long) &out, 1, 0), r == 1 && out.data.fd == fds[0]);
+    CHECK("epoll_create size 0", r = sys(__NR_epoll_create, 0, 0, 0, 0), r == -EINVAL);
     CHECK("no emulation -> ENOSYS", r = sys(__NR_alarm, 0, 0, 0, 0), r == -ENOSYS);
 
     unlink(sym); // unlinkat: not trapped
