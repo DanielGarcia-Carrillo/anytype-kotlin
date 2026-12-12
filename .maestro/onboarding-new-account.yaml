@@ -1,4 +1,4 @@
-# Creates a new throwaway account on a fresh install and stops on the home screen.
+# Creates a new throwaway account on a fresh install and stops on My Channels.
 # Other flows start with `- runFlow: onboarding-new-account.yaml` to get a signed-in app.
 # The account lives only on the emulator: no recovery phrase or secret is needed.
 appId: io.anytype.app.dev
@@ -33,4 +33,7 @@ name: Onboarding creates a new account
       - waitForAnimationToEnd:
           timeout: 10000
 - assertNotVisible: ".*failed to start the node.*"
+- extendedWaitUntil:
+    visible: "My Channels"
+    timeout: 60000
 - takeScreenshot: onboarding-03-home
