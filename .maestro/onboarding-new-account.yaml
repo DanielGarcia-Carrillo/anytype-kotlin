@@ -16,7 +16,7 @@ name: Onboarding creates a new account
     visible: "This is your Key|Get my Key|Show my Key|I’ll save it later|Skip|Ok"
     timeout: 180000
 - takeScreenshot: onboarding-02-key
-# On x86_64 emulators the middleware cannot open its database and the app shows this dialog.
+# The app shows this dialog when the middleware does not start (for example a database it cannot open).
 - assertNotVisible: ".*failed to start the node.*"
 - repeat:
     times: 6
