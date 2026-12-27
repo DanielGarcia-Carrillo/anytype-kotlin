@@ -989,6 +989,10 @@ open class EditorFragment : NavigationFragment<FragmentEditorBinding>(R.layout.f
             vm.onUpdateTextBlockStyle(it)
         }
 
+        lifecycleScope.subscribe(binding.styleToolbarMain.indents) { isOutdent ->
+            vm.onStyleToolbarIndentClicked(isOutdent)
+        }
+
         lifecycleScope.subscribe(binding.styleToolbarMain.other) {
             vm.onBlockStyleToolbarOtherClicked()
         }

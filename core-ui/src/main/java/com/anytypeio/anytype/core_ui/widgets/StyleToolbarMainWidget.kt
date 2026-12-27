@@ -41,10 +41,19 @@ class StyleToolbarMainWidget @JvmOverloads constructor(
         binding.callout.clicks().map { UiBlock.CALLOUT },
     )
 
+    /**
+     * Emits false for indent and true for outdent, as Shift+Tab does.
+     */
+    val indents = merge(
+        binding.indent.clicks().map { false },
+        binding.outdent.clicks().map { true }
+    )
+
     val other = binding.dots.clicks()
     val colors = binding.markupColors.clicks()
 
     fun setSelectedStyle(state: StyleToolbarState.Text?) {
+        setIndentation(state)
         when (state?.textStyle) {
             TextStyle.P -> select(binding.tvStyleText.id)
             TextStyle.H1 -> select(binding.tvStyleTitle.id)
@@ -59,6 +68,13 @@ class StyleToolbarMainWidget @JvmOverloads constructor(
             TextStyle.CALLOUT -> select(binding.callout.id)
             else -> select(View.NO_ID)
         }
+    }
+
+    private fun setIndentation(state: StyleToolbarState.Text?) = with(binding) {
+        indent.isEnabled = state?.canIndent == true
+        indentIcon.isEnabled = indent.isEnabled
+        outdent.isEnabled = state?.canOutdent == true
+        outdentIcon.isEnabled = outdent.isEnabled
     }
 
     private fun select(selectedViewId: Int) = with(binding/**/) {

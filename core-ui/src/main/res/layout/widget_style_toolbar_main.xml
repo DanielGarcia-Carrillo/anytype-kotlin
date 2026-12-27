@@ -135,6 +135,38 @@
                 android:src="@drawable/ic_style_toolbar_toogle" />
         </FrameLayout>
 
+        <FrameLayout
+            android:id="@+id/outdent"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:contentDescription="@string/style_toolbar_outdent"
+            android:background="@drawable/ic_style_toolbar_button_background_selector">
+
+            <ImageView
+                android:id="@+id/outdentIcon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_style_toolbar_outdent_selector" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/indent"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:contentDescription="@string/style_toolbar_indent"
+            android:background="@drawable/ic_style_toolbar_button_background_selector">
+
+            <ImageView
+                android:id="@+id/indentIcon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_style_toolbar_indent_selector" />
+        </FrameLayout>
+
         <androidx.constraintlayout.helper.widget.Flow
             android:id="@+id/flow"
             android:layout_width="0dp"
@@ -142,7 +174,7 @@
             android:layout_marginStart="16dp"
             android:layout_marginTop="16dp"
             android:layout_marginEnd="16dp"
-            app:constraint_referenced_ids="checkbox,bulleted,numbered,toggle"
+            app:constraint_referenced_ids="checkbox,bulleted,numbered,toggle,outdent,indent"
             app:flow_horizontalGap="8dp"
             app:flow_horizontalStyle="packed"
             app:layout_constraintEnd_toEndOf="parent"
