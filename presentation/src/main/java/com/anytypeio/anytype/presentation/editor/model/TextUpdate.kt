@@ -32,10 +32,13 @@ sealed class TextUpdate {
      * @property target id of the text block, in which this change occurs
      * @property text new text for this [target]
      * @property markup markup, associated with this [text]
+     * @property cursor cursor position in [text] right after this change, if known.
+     * A pattern before the cursor converts a block that already has text.
      */
     data class Pattern(
         override val target: Id,
         override val text: String,
-        override val markup: List<Block.Content.Text.Mark>
+        override val markup: List<Block.Content.Text.Mark>,
+        val cursor: Int? = null
     ) : TextUpdate()
 }

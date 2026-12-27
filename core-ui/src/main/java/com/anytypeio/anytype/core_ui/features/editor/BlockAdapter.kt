@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Build.VERSION_CODES.N
 import android.os.Build.VERSION_CODES.N_MR1
 import android.text.Editable
+import android.text.Selection
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -1033,6 +1034,11 @@ class BlockAdapter(
                         item.apply {
                             text = editable.toString()
                             marks = editable.marks()
+                            // The selection watcher reports the moved cursor only
+                            // after this change, but a markdown shortcut typed in
+                            // front of existing text is found by the cursor.
+                            val end = Selection.getSelectionEnd(editable)
+                            if (end >= 0) cursor = end
                         }
                         onTextBlockTextChanged(item)
                     }
